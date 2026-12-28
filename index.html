@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Korsan Deniz Savaşı 3D</title>
+<style>
+  body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background: #0b132b; user-select: none; }
+  #giris-ekrani, #ayar-ekrani {
+    position: fixed; inset: 0; background: rgba(10, 16, 30, 0.95);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; z-index: 20;
+  }
+  #ayar-ekrani { display: none; z-index: 30; }
+  h1 { color: #f4a261; font-size: 42px; margin-bottom: 10px; text-shadow: 0 4px 15px rgba(0,0,0,0.8); }
+  input[type="text"] {
+    padding: 12px 20px; font-size: 18px; border-radius: 8px; border: 2px solid #2a9d8f;
+    background: #1d2d44; color: #fff; text-align: center; margin-bottom: 20px; width: 280px;
+  }
+  .korsan-grid { display: flex; gap: 15px; margin-bottom: 25px; }
+  .korsan-kart {
+    padding: 15px 22px; background: #1d2d44; border: 2px solid #3e5c76; border-radius: 10px;
+    cursor: pointer; font-weight: bold; transition: 0.2s;
+  }
+  .korsan-kart.secili { border-color: #f4a261; background: #2b4162; transform: scale(1.05); }
+  button {
+    padding: 14px 36px; font-size: 20px; font-weight: bold; border: none; border-radius: 10px;
+    background: #2a9d8f; color: #fff; cursor: pointer; transition: 0.2s; margin: 5px;
+  }
+  button:hover { background: #21867a; transform: scale(1.03); }
+  #hud { position: fixed; top: 15px; left: 20px; color: #fff; font-size: 18px; text-shadow: 1px 1px 4px #000; z-index: 5; pointer-events: none; }
+  #uyari { position: fixed; bottom: 80px; width: 100%; text-align: center; color: #80ffdb; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 6px #000; z-index: 5; pointer-events: none; }
+  #imlec { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ffd166; font-size: 32px; font-weight: bold; display: none; z-index: 6; pointer-events: none; }
+  #durbun {
+    position: fixed; inset: 0; pointer-events: none; display: none; z-index: 7;
+    background: radial-gradient(circle, transparent 32%, rgba(0,0,0,0.92) 34%);
+  }
+  .ayar-satir { margin: 10px 0; display: flex; align-items: center; gap: 15px; font-size: 18px; }
+  .map-btn { padding: 10px 18px; font-size: 15px; background: #3e5c76; }
+</style>
+</head>
+<body>
+
+<div id="giris-ekrani">
+  <h1>⚓ KORSAN DENİZ SAVAŞI 3D</h1>
+  <input type="text" id="takim-adi" value="Korsan Takımı" placeholder="Takım Adını Gir">
+  <div style="margin-bottom:10px; color:#a8dadc;">Oynamak İstediğin Korsanı Seç:</div>
+  <div class="korsan-grid">
+    <div class="korsan-kart secili" onclick="korsanSec('erkek_kaptan.glb', this)">Erkek Kaptan</div>
+    <div class="korsan-kart" onclick="korsanSec('kadin_kaptan.glb', this)">Kadın Kaptan</div>
+    <div class="korsan-kart" onclick="korsanSec('kadin_gozcu.glb', this)">Kadın Gözcü</div>
+    <div class="korsan-kart" onclick="korsanSec('erkek_tayfa.glb', this)">Erkek Tayfa</div>
+  </div>
+  <button id="baslat-btn">DENİZE AÇIL</button>
+</div>
+
+<div id="ayar-ekrani">
+  <h1>⚙️ AYARLAR (ESC ile Dön)</h1>
+  <div class="ayar-satir">Müzik Sesi: <input type="range" id="muzik-ses" min="1" max="100" value="50"></div>
+  <div class="ayar-satir">Genel Ses: <input type="range" id="genel-ses" min="1" max="100" value="80"></div>
+  <div class="ayar-satir">Hassasiyet: <input type="range" id="hassasiyet" min="1" max="100" value="40"></div>
+  <button id="muzik-degis-btn" style="background:#e76f51; font-size:16px;">🎵 Müziği Değiştir</button>
+  <div style="margin-top:15px; color:#a8dadc;">Harita / Hava Durumu Seç:</div>
+  <div>
+    <button class="map-btn" onclick="haritaDegistir(0)">Gün Batımı</button>
+    <button class="map-btn" onclick="haritaDegistir(1)">Bulutlu Deniz</button>
+    <button class="map-btn" onclick="haritaDegistir(2)">Şimşekli Fırtına</button>
+    <button class="map-btn" onclick="haritaDegistir(3)">Şiddetli Kasırga</button>
+  </div>
+</div>
+
+<div id="hud"></div>
+<div id="uyari"></div>
+<div id="imlec">+</div>
+<div id="durbun"></div>
+<div id="bitis-ekrani" style="display:none; position:fixed; inset:0; background:rgba(10,16,30,0.92); flex-direction:column; align-items:center; justify-content:center; color:#fff; z-index:40; text-align:center;">
+  <h1 style="font-size:76px; color:#ffd166; margin-bottom:25px; text-shadow:0 6px 25px rgba(0,0,0,0.9);">THE END</h1>
+  <p style="font-size:26px; color:#80ffdb; margin:8px 0; font-weight:bold;">Kod İşleri - Ali Efe Özilhan ve Emir Demirel</p>
+  <p style="font-size:24px; color:#a8dadc; margin:8px 0; font-weight:bold;">Arka Plan Görselleri - Murat Demirtaş</p>
+  <p style="font-size:24px; color:#f4a261; margin:8px 0; font-weight:bold;">Ses ve Ses Efektleri - Ali Efe Özilhan</p>
+  <button onclick="location.reload()" style="margin-top:35px;">TEKRAR OYNA</button>
+</div>
+
+<script>
+function yukleScript(url) {
+  return new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = resolve;
+    document.head.appendChild(s);
+  });
+}
+
+(async function baslatMotor() {
+  const host = ['cdn', 'jsdelivr', 'net'].join('.');
+  const taban = 'https://' + host + '/npm/three@0.128.0';
+  await yukleScript(taban + '/build/three.min.js');
+  await yukleScript(taban + '/examples/js/loaders/GLTFLoader.js');
+  oyunuKur();
+})();
+
+function oyunuKur() {
+  const HARITA_BOYUTU = 2000;
+  let durum = 'GIRIS';
+  let secilenKorsan = 'erkek_kaptan.glb';
+  let takimAdi = 'Korsan Takımı';
+  let durbunAcik = false;
+  let haritaSayaci = 0;
+  let aktifHaritaIndex = 0;
+
+  const haritalar = [
+    {dosya: 'gunbatimi.png', dalga: 0.9, yagmur: false, gok: 0xd97736, sis: 0xc86d3b},
+    {dosya: 'bulutlu.png', dalga: 1.6, yagmur: false, gok: 0x6c7a89, sis: 0x6c7a89},
+    {dosya: 'firtina1.png', dalga: 3.2, yagmur: true, gok: 0x222d3a, sis: 0x1e2733},
+    {dosya: 'firtina2.png', dalga: 4.5, yagmur: true, gok: 0x111720, sis: 0x111720}
+  ];
+
+  const muzikDosyalari = ['sounds/muzik1.mp3', 'sounds/muzik2.mp3'];
+  let aktifMuzikIndex = 0;
+  const muzikAudio = new Audio(muzikDosyalari[0]);
+  muzikAudio.loop = true;
+
+  function sesGuncelle() {
+    const mSes = document.getElementById('muzik-ses').value / 100;
+    const gSes = document.getElementById('genel-ses').value / 100;
+    muzikAudio.volume = mSes * gSes;
+  }
+
+  window.korsanSec = (dosya, el) => {
+    secilenKorsan = dosya;
+    document.querySelectorAll('.korsan-kart').forEach(k => k.classList.remove('secili'));
+    el.classList.add('secili');
+  };
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xd97736);
+  scene.fog = new THREE.FogExp2(0xc86d3b, 0.0006);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 3000);
+  const renderer = new THREE.WebGLRenderer({antialias: true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x1b4965, 1.5));
+  const dirLight = new THREE.DirectionalLight(0xfff1d0, 2.2);
+  dirLight.position.set(150, 300, 100);
+  scene.add(dirLight);
+
+  const denizGeo = new THREE.PlaneGeometry(HARITA_BOYUTU, HARITA_BOYUTU, 96, 96);
+  denizGeo.rotateX(-Math.PI / 2);
+  const denizMat = new THREE.MeshStandardMaterial({
+    color: 0x0a4d7a, roughness: 0.25, metalness: 0.6, flatShading: true
+  });
+  const deniz = new THREE.Mesh(denizGeo, denizMat);
+  scene.add(deniz);
+
+  const yagmurGeo = new THREE.BufferGeometry();
+  const yagmurPos = new Float32Array(1500 * 3);
+  for (let i = 0; i < 1500 * 3; i += 3) {
+    yagmurPos[i] = (Math.random() - 0.5) * 160;
+    yagmurPos[i + 1] = Math.random() * 60;
+    yagmurPos[i + 2] = (Math.random() - 0.5) * 160;
+  }
+  yagmurGeo.setAttribute('position', new THREE.BufferAttribute(yagmurPos, 3));
+  const yagmur = new THREE.Points(yagmurGeo, new THREE.PointsMaterial({
+    color: 0xa8dadc,
+    size: 0.35,
+    transparent: true,
+    opacity: 0.7
+  }));
+  yagmur.visible = false;
+  scene.add(yagmur);
+
+  window.haritaDegistir = (idx) => {
+    aktifHaritaIndex = idx;
+    const h = haritalar[idx];
+    scene.background = new THREE.Color(h.gok);
+    scene.fog.color.setHex(h.sis);
+    yagmur.visible = h.yagmur;
+  };
+
+  function dalgaYuksekligi(x, z, t) {
+    const siddet = haritalar[aktifHaritaIndex].dalga;
+    return (Math.sin(x * 0.04 + t * 2.2) + Math.cos(z * 0.04 + t * 1.7)) * 0.6 * siddet;
+  }
+
+  const loader = new THREE.GLTFLoader();
+  let gemiModelSablonu = null;
+  loader.load('assets/korsan_gemisi.glb', (gltf) => {
+    gemiModelSablonu = gltf.scene;
+  });
+
+  const gemiler = [];
+  const carpismaObjeleri = [];
+  const gulleler = [];
+  let oyuncuGemi = null;
+  let aktifTop = null;
+
+  function gemiOlustur(takim, isPlayer, x, z, rotY) {
+    const grup = new THREE.Group();
+    grup.position.set(x, 0, z);
+    grup.rotation.y = rotY;
+    grup.userData = {
+      takim,
+      isPlayer,
+      can: 8,
+      batti: false,
+      hiz: isPlayer ? 14 : 9 + Math.random() * 3,
+      atesSayac: 3 + Math.random() * 4,
+      toplar: [],
+      dumen: null,
+      etiketGuncelle: null
+    };
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true}));
+    sprite.position.set(0, 16, 0);
+    sprite.scale.set(16, 4, 1);
+    grup.add(sprite);
+
+    grup.userData.etiketGuncelle = () => {
+      ctx.clearRect(0, 0, 512, 128);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(40, 10, 432, 108);
+      ctx.font = 'bold 34px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = takim === 'DOST' ? '#4cc9f0' : '#ff4d6d';
+      ctx.fillText(takim === 'DOST' ? takimAdi : 'Düşman Filosu', 256, 52);
+      ctx.font = 'bold 32px Segoe UI';
+      ctx.fillStyle = grup.userData.batti ? '#adb5bd' : '#ffd166';
+      ctx.fillText(grup.userData.batti ? 'BATTI!' : `Can: ${grup.userData.can} / 8`, 256, 98);
+      tex.needsUpdate = true;
+    };
+    grup.userData.etiketGuncelle();
+
+    const ekleGovde = (model) => {
+      model.scale.set(2.5, 2.5, 2.5);
+      grup.add(model);
+      if (isPlayer) carpismaObjeleri.push(model);
+    };
+
+    if (gemiModelSablonu) {
+      ekleGovde(gemiModelSablonu.clone());
+    } else {
+      loader.load('assets/korsan_gemisi.glb', (gltf) => ekleGovde(gltf.scene), undefined, () => {
+        const yedek = new THREE.Mesh(new THREE.BoxGeometry(7, 3, 20), new THREE.MeshStandardMaterial({color: 0x5c3a21}));
+        grup.add(yedek);
+      });
+    }
+
+    if (isPlayer) {
+      loader.load('assets/' + secilenKorsan, (gltf) => {
+        const k = gltf.scene;
+        k.scale.set(1.4, 1.4, 1.4);
+        k.position.set(0, 3.2, -3.5);
+        grup.add(k);
+      });
+
+      const dumen = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.3, 12), new THREE.MeshStandardMaterial({color: 0x4a2511}));
+      dumen.rotation.x = Math.PI / 2;
+      dumen.position.set(0, 4.2, -5.0);
+      grup.add(dumen);
+      grup.userData.dumen = dumen;
+
+      const topPos = [[-3.1, 4.3, -2], [-3.1, 4.3, 1], [-3.1, 4.3, 4], [3.1, 4.3, -2], [3.1, 4.3, 1], [3.1, 4.3, 4]];
+      topPos.forEach(p => {
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.8, 10), new THREE.MeshStandardMaterial({
+          color: 0x111111,
+          metalness: 0.8
+        }));
+        top.rotation.z = p[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
+        top.position.set(p[0], p[1], p[2]);
+        grup.add(top);
+        grup.userData.toplar.push(top);
+      });
+    }
+
+    scene.add(grup);
+    gemiler.push(grup);
+    return grup;
+  }
+
+  function gulleAt(pos, yon, takim) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), new THREE.MeshBasicMaterial({color: 0x111111}));
+    m.position.copy(pos);
+    m.userData = {hiz: yon.clone().multiplyScalar(95).add(new THREE.Vector3(0, 7, 0)), takim, omur: 5};
+    scene.add(m);
+    gulleler.push(m);
+
+    try {
+      const gSes = document.getElementById('genel-ses').value / 100;
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, ac.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(25, ac.currentTime + 0.4);
+      gain.gain.setValueAtTime(gSes * 0.6, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ac.currentTime + 0.4);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start();
+      osc.stop(ac.currentTime + 0.4);
+    } catch (e) {
+    }
+  }
+
+  const oyuncu = new THREE.Group();
+  oyuncu.position.set(0, 5.4, 0);
+  oyuncu.add(camera);
+  let yaw = 0, pitch = 0;
+  const tuslar = {};
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    tuslar[k] = true;
+    if (durum === 'GIRIS') return;
+
+    if (e.key === 'Escape') {
+      const panel = document.getElementById('ayar-ekrani');
+      if (durum !== 'AYARLAR') {
+        panel.dataset.onceki = durum;
+        durum = 'AYARLAR';
+        panel.style.display = 'flex';
+        document.exitPointerLock();
+      } else {
+        durum = panel.dataset.onceki;
+        panel.style.display = 'none';
+        renderer.domElement.requestPointerLock();
+      }
+    }
+    if (durum === 'AYARLAR') return;
+
+    if (k === 'k') {
+      durbunAcik = !durbunAcik;
+      document.getElementById('durbun').style.display = durbunAcik ? 'block' : 'none';
+      camera.fov = durbunAcik ? 22 : 75;
+      camera.updateProjectionMatrix();
+    }
+
+    if (k === 'e') {
+      if (durum === 'OYUN') {
+        const oPos = new THREE.Vector3();
+        oyuncu.getWorldPosition(oPos);
+        for (const top of oyuncuGemi.userData.toplar) {
+          const tPos = new THREE.Vector3();
+          top.getWorldPosition(tPos);
+          if (oPos.distanceTo(tPos) < 7.5) {
+            durum = 'TOP';
+            aktifTop = top;
+            oyuncuGemi.add(camera);
+            camera.rotation.order = 'YXZ';
+            const disariKaydir = top.position.x < 0 ? -1.2 : 1.2;
+            camera.position.set(top.position.x + disariKaydir, top.position.y + 2.8, top.position.z);
+
+            yaw = top.position.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+            pitch = 0;
+            camera.rotation.set(0, yaw, 0);
+            document.getElementById('imlec').style.display = 'block';
+            break;
+          }
+        }
+      } else if (durum === 'TOP') {
+        durum = 'OYUN';
+        oyuncu.add(camera);
+        camera.position.set(0, 0, 0);
+        document.getElementById('imlec').style.display = 'none';
+      }
+    } else if (durum === 'TOP') {
+      durum = 'OYUN';
+      oyuncu.add(camera);
+      camera.position.set(0, 0, 0);
+      document.getElementById('imlec').style.display = 'none';
+    }
+
+
+    if (k === 'y') {
+      if (durum === 'OYUN') {
+        const oPos = new THREE.Vector3(), dPos = new THREE.Vector3();
+        oyuncu.getWorldPosition(oPos);
+        oyuncuGemi.userData.dumen.getWorldPosition(dPos);
+        if (oPos.distanceTo(dPos) < 7.5) {
+          durum = 'DUMEN';
+          oyuncuGemi.add(camera);
+          camera.rotation.order = 'YXZ';
+          camera.position.set(0, 18, -32);
+          camera.rotation.set(-0.32, Math.PI, 0);
+        }
+      } else if (durum === 'DUMEN') {
+        durum = 'OYUN';
+        oyuncu.add(camera);
+        camera.position.set(0, 0, 0);
+        document.getElementById('imlec').style.display = 'none';
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    tuslar[e.key.toLowerCase()] = false;
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement !== renderer.domElement) return;
+    if (durum !== 'OYUN' && durum !== 'TOP') return;
+    const hass = document.getElementById('hassasiyet').value * 0.00008;
+    yaw -= e.movementX * hass;
+    pitch = Math.max(-0.6, Math.min(0.6, pitch - e.movementY * hass));
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+  });
+
+  window.addEventListener('mousedown', (e) => {
+    if (durum === 'OYUN' || durum === 'TOP') {
+      if (document.pointerLockElement !== renderer.domElement) {
+        renderer.domElement.requestPointerLock();
+        return;
+      }
+    }
+    if (e.button === 0 && durum === 'TOP') {
+      const pos = new THREE.Vector3(), yon = new THREE.Vector3();
+      camera.getWorldPosition(pos);
+      camera.getWorldDirection(yon);
+      gulleAt(pos.add(yon.clone().multiplyScalar(2)), yon, 'DOST');
+    }
+  });
+
+  document.getElementById('baslat-btn').onclick = () => {
+    takimAdi = document.getElementById('takim-adi').value || 'Korsan Takımı';
+    document.getElementById('giris-ekrani').style.display = 'none';
+    durum = 'OYUN';
+    oyuncuGemi = gemiOlustur('DOST', true, 0, -200, 0);
+    oyuncuGemi.add(oyuncu);
+    for (let i = 0; i < 4; i++) gemiOlustur('DOST', false, -140 + i * 90, -230, 0);
+    for (let i = 0; i < 5; i++) gemiOlustur('DUSMAN', false, -160 + i * 80, 260, Math.PI);
+    haritaDegistir(0);
+    sesGuncelle();
+    muzikAudio.play().catch(() => {
+    });
+    renderer.domElement.requestPointerLock();
+  };
+
+  document.getElementById('muzik-degis-btn').onclick = () => {
+    aktifMuzikIndex = (aktifMuzikIndex + 1) % muzikDosyalari.length;
+    muzikAudio.src = muzikDosyalari[aktifMuzikIndex];
+    muzikAudio.play().catch(() => {
+    });
+  };
+  ['muzik-ses', 'genel-ses'].forEach(id => document.getElementById(id).oninput = sesGuncelle);
+  const raycaster = new THREE.Raycaster();
+
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.1);
+    const t = clock.elapsedTime;
+
+    const posAttr = denizGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i), vz = posAttr.getZ(i);
+      posAttr.setY(i, dalgaYuksekligi(vx, vz, t));
+    }
+    posAttr.needsUpdate = true;
+
+    if (durum !== 'GIRIS' && durum !== 'AYARLAR' && oyuncuGemi) {
+      haritaSayaci += dt;
+      if (haritaSayaci >= 300) {
+        haritaSayaci = 0;
+        const diger = [0, 1, 2, 3].filter(i => i !== aktifHaritaIndex);
+        haritaDegistir(diger[Math.floor(Math.random() * diger.length)]);
+      }
+
+      if (yagmur.visible) {
+        yagmur.position.set(oyuncuGemi.position.x, 0, oyuncuGemi.position.z);
+        const yArr = yagmurGeo.attributes.position.array;
+        for (let i = 1; i < yArr.length; i += 3) {
+          yArr[i] -= 45 * dt;
+          if (yArr[i] < 0) yArr[i] = 60;
+        }
+        yagmurGeo.attributes.position.needsUpdate = true;
+      }
+
+      const sinir = HARITA_BOYUTU / 2 - 50;
+      gemiler.forEach(g => {
+        const u = g.userData;
+        if (u.batti) {
+          g.position.y -= 2.5 * dt;
+          g.rotation.z += 0.2 * dt;
+          return;
+        }
+        const dy = dalgaYuksekligi(g.position.x, g.position.z, t);
+        g.position.y = dy;
+        g.rotation.z = Math.sin(t * 2 + g.position.x) * (0.04 + Math.abs(dy) * 0.02);
+        g.rotation.x = Math.cos(t * 1.8 + g.position.z) * (0.03 + Math.abs(dy) * 0.015);
+        g.position.x = Math.max(-sinir, Math.min(sinir, g.position.x));
+        g.position.z = Math.max(-sinir, Math.min(sinir, g.position.z));
+
+        if (!u.isPlayer) {
+          const hedefler = gemiler.filter(h => h.userData.takim !== u.takim && !h.userData.batti);
+          if (hedefler.length > 0) {
+            hedefler.sort((a, b) => g.position.distanceTo(a.position) - g.position.distanceTo(b.position));
+            const hedef = hedefler[0];
+            const mesafe = g.position.distanceTo(hedef.position);
+            const hedefAci = Math.atan2(hedef.position.x - g.position.x, hedef.position.z - g.position.z);
+            g.rotation.y += Math.sin(hedefAci - g.rotation.y) * dt * 0.8;
+            if (mesafe > 75) {
+              g.translateZ(u.hiz * dt);
+            } else {
+              u.atesSayac -= dt;
+              if (u.atesSayac <= 0) {
+                u.atesSayac = 4 + Math.random() * 4;
+                const yon = hedef.position.clone().sub(g.position).normalize();
+                gulleAt(g.position.clone().add(new THREE.Vector3(0, 4, 0)), yon, u.takim);
+              }
+            }
+          }
+        }
+      });
+
+      for (let i = gulleler.length - 1; i >= 0; i--) {
+        const b = gulleler[i];
+        b.userData.omur -= dt;
+        b.userData.hiz.y -= 9.8 * dt;
+        b.position.addScaledVector(b.userData.hiz, dt);
+        let vurdu = false;
+        for (const g of gemiler) {
+          if (!g.userData.batti && g.userData.takim !== b.userData.takim) {
+            if (b.position.distanceTo(g.position.clone().add(new THREE.Vector3(0, 3, 0))) < 10) {
+              g.userData.can--;
+              if (g.userData.can <= 0) g.userData.batti = true;
+              if (g.userData.etiketGuncelle) g.userData.etiketGuncelle();
+              vurdu = true;
+              break;
+            }
+          }
+        }
+        if (vurdu || b.userData.omur <= 0 || b.position.y < -2) {
+          scene.remove(b);
+          gulleler.splice(i, 1);
+        }
+      }
+
+      const uyariEl = document.getElementById('uyari');
+      uyariEl.textContent = '';
+      if (durum === 'OYUN') {
+        const dunyaPos = new THREE.Vector3();
+        oyuncu.getWorldPosition(dunyaPos);
+
+        if (carpismaObjeleri.length > 0) {
+          raycaster.set(dunyaPos.clone().add(new THREE.Vector3(0, 2, 0)), new THREE.Vector3(0, -1, 0));
+          const zeminVurus = raycaster.intersectObjects(carpismaObjeleri, true);
+          if (zeminVurus.length > 0) {
+            const hedefY = zeminVurus[0].point.y - oyuncuGemi.position.y + 2.35;
+            oyuncu.position.y += (hedefY - oyuncu.position.y) * Math.min(1, 15 * dt);
+          }
+        }
+
+        const ileri = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const sag = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const hareketYon = new THREE.Vector3();
+        if (tuslar['w']) hareketYon.add(ileri);
+        if (tuslar['s']) hareketYon.sub(ileri);
+        if (tuslar['a']) hareketYon.sub(sag);
+        if (tuslar['d']) hareketYon.add(sag);
+
+        if (hareketYon.length() > 0) {
+          hareketYon.normalize();
+          let gecisSerbest = true;
+          if (carpismaObjeleri.length > 0) {
+            const dunyaYon = hareketYon.clone().applyQuaternion(oyuncuGemi.quaternion);
+            raycaster.set(dunyaPos.clone().add(new THREE.Vector3(0, -1.2, 0)), dunyaYon);
+            const duvarVurus = raycaster.intersectObjects(carpismaObjeleri, true);
+            if (duvarVurus.length > 0 && duvarVurus[0].distance < 0.9) gecisSerbest = false;
+          }
+          if (gecisSerbest) oyuncu.position.addScaledVector(hareketYon, 7 * dt);
+        }
+
+        oyuncu.position.x = Math.max(-2.8, Math.min(2.8, oyuncu.position.x));
+        oyuncu.position.z = Math.max(-6.5, Math.min(6.5, oyuncu.position.z));
+
+        const oPos = new THREE.Vector3(), dPos = new THREE.Vector3();
+        oyuncu.getWorldPosition(oPos);
+        oyuncuGemi.userData.dumen.getWorldPosition(dPos);
+        if (oPos.distanceTo(dPos) < 7.5) uyariEl.textContent = '[Y] Dümeni Kullan';
+        for (const top of oyuncuGemi.userData.toplar) {
+          const tPos = new THREE.Vector3();
+          top.getWorldPosition(tPos);
+          if (oPos.distanceTo(tPos) < 7.5) uyariEl.textContent = '[E] Topa Geç';
+        }
+      } else if (durum === 'TOP') {
+        uyariEl.textContent = '[SOL TIK] Ateş Et | [E] Toptan Çık';
+      } else if (durum === 'DUMEN') {
+        if (tuslar['w']) oyuncuGemi.translateZ(oyuncuGemi.userData.hiz * dt);
+        if (tuslar['s']) oyuncuGemi.translateZ(-oyuncuGemi.userData.hiz * 0.5 * dt);
+        if (tuslar['a']) oyuncuGemi.rotation.y += 0.35 * dt;
+        if (tuslar['d']) oyuncuGemi.rotation.y -= 0.35 * dt;
+        uyariEl.textContent = '[W/A/S/D] Gemiyi Sür | [Y] Dümenden Ayrıl';
+      }
+
+      const dost = gemiler.filter(g => g.userData.takim === 'DOST' && !g.userData.batti).length;
+      const dusman = gemiler.filter(g => g.userData.takim === 'DUSMAN' && !g.userData.batti).length;
+      document.getElementById('hud').innerHTML = `Takım: <b>${takimAdi}</b> (${dost}/5) | Düşman: (${dusman}/5)<br>Gemi Canı: ${oyuncuGemi.userData.can}/8 | [K] Dürbün | [ESC] Ayarlar`;
+
+      if (dusman === 0 && durum !== 'BITIS') {
+        durum = 'BITIS';
+        document.exitPointerLock();
+        const bitis = document.createElement('div');
+        bitis.style.cssText = 'position:fixed; inset:0; background:rgba(10,16,30,0.92); display:flex; flex-direction:column; align-items:center; justify-content:center; color:#fff; z-index:99; text-align:center;';
+        bitis.innerHTML = `
+          <h1 style="font-size:76px; color:#ffd166; margin-bottom:25px;">THE END</h1>
+          <p style="font-size:26px; color:#80ffdb; margin:8px 0; font-weight:bold;">Kod İşleri - Ali Efe Özilhan ve Emir Demirel</p>
+          <p style="font-size:24px; color:#a8dadc; margin:8px 0; font-weight:bold;">Arka Plan Görselleri - Murat Demirtaş</p>
+          <p style="font-size:24px; color:#f4a261; margin:8px 0; font-weight:bold;">Ses ve Ses Efektleri - Ali Efe Özilhan</p>
+          <button onclick="location.reload()" style="margin-top:35px;">TEKRAR OYNA</button>
+        `;
+        document.body.appendChild(bitis);
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+</script>
+</body>
+</html>
